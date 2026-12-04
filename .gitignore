@@ -1,0 +1,20 @@
+node_modules/
+.env
+.env.local
+.env.*.local
+*.env
+atlas-credentials.env
+dist/
+.DS_Store
+*.log
+.vercel/
+
+# Unignore example environment files
+!.env.example
+!*.env.example
+!**/.env.example
+
+
+backend/env
+
+backend/env

@@ -1,9 +1,10 @@
 const fs = require('fs/promises');
 const path = require('path');
-const { randomUUID: uuidv4 } = require('crypto');
+const { v4: uuidv4 } = require('uuid');
 const { execFile, spawn } = require('child_process');
 const languageRuntime = require('./languageRuntime');
 const env = require('../../../config/env');
+const universalCompiler = require('./universalCompiler');
 
 const COMPILE_FAILURE_EXIT_CODE = 42;
 const TIMEOUT_EXIT_CODE = 124;
@@ -150,7 +151,10 @@ async function executeOnlineCompiler(language, code, stdin) {
 
 async function execute(language, code, stdin, timeLimitMs, memoryLimitMb) {
   if (env.judge.disabled) {
-    return executeOnlineCompiler(language, code, stdin);
+    // NEW: universal compiler (local compilers first, online backup second).
+    // It sends `stdin` to the program, so scanf / cin / input() / Scanner work.
+    // The old executeOnlineCompiler() above is no longer used.
+    return universalCompiler.runCode(language, code, stdin);
   }
 
   const runtime = languageRuntime.of(language);

@@ -12,6 +12,7 @@ router.post('/verify-otp', validateBody(v.verifyOtpSchema), controller.verifyOtp
 router.post('/login', loginLimiter, validateBody(v.loginSchema), controller.login);
 router.post('/refresh', validateBody(v.refreshTokenSchema), controller.refresh);
 router.post('/forgot-password', validateBody(v.forgotPasswordSchema), controller.forgotPassword);
+router.post('/verify-reset-otp', validateBody(v.verifyResetOtpSchema), controller.verifyResetOtp);
 router.post('/reset-password', validateBody(v.resetPasswordSchema), controller.resetPassword);
 router.post('/logout', requireAuth, controller.logout);
 router.get('/me', requireAuth, controller.me);

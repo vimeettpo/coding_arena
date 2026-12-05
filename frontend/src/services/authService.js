@@ -8,6 +8,8 @@ const authService = {
 
   forgotPassword: (email) => api.post('/auth/forgot-password', { email }).then((r) => r.data),
 
+  verifyResetOtp: (payload) => api.post('/auth/verify-reset-otp', payload).then((r) => r.data),
+
   resetPassword: (payload) => api.post('/auth/reset-password', payload).then((r) => r.data),
 
   refresh: (refreshToken) => api.post('/auth/refresh', { refreshToken }).then((r) => r.data),

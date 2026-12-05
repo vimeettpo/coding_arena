@@ -14,3 +14,7 @@ dist/
 !*.env.example
 !**/.env.example
 
+
+backend/env
+
+backend/env

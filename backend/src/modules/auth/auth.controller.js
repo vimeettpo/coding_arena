@@ -23,13 +23,18 @@ async function refresh(req, res) {
 }
 
 async function forgotPassword(req, res) {
-  await authService.forgotPassword(req.body);
-  res.json(ApiResponse.message('If that email exists, a reset code has been sent.'));
+  const data = await authService.forgotPassword(req.body);
+  res.json(ApiResponse.ok(data, data.message));
+}
+
+async function verifyResetOtp(req, res) {
+  const data = await authService.verifyResetOtp(req.body);
+  res.json(ApiResponse.ok(data, 'OTP verified successfully.'));
 }
 
 async function resetPassword(req, res) {
   await authService.resetPassword(req.body);
-  res.json(ApiResponse.message('Password reset. Please sign in again.'));
+  res.json(ApiResponse.message('Password updated successfully. Please sign in with your new password.'));
 }
 
 async function logout(req, res) {
@@ -42,4 +47,14 @@ async function me(req, res) {
   res.json(ApiResponse.ok(userService.toResponse(user)));
 }
 
-module.exports = { register, verifyOtp, login, refresh, forgotPassword, resetPassword, logout, me };
+module.exports = {
+  register,
+  verifyOtp,
+  login,
+  refresh,
+  forgotPassword,
+  verifyResetOtp,
+  resetPassword,
+  logout,
+  me,
+};

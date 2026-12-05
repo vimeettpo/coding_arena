@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import {
   Box,
   Typography,
@@ -10,7 +10,6 @@ import {
   FormControlLabel,
   FormControl,
   Chip,
-  LinearProgress,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -21,9 +20,8 @@ import {
   Tab,
   Select,
   MenuItem,
-  TextField,
-  CircularProgress,
-  Grid,
+  IconButton,
+  Tooltip,
 } from '@mui/material';
 import TimerRoundedIcon from '@mui/icons-material/TimerRounded';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
@@ -31,27 +29,44 @@ import CancelRoundedIcon from '@mui/icons-material/CancelRounded';
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
+import StopRoundedIcon from '@mui/icons-material/StopRounded';
 import SendRoundedIcon from '@mui/icons-material/SendRounded';
 import CodeRoundedIcon from '@mui/icons-material/CodeRounded';
 import QuizRoundedIcon from '@mui/icons-material/QuizRounded';
+import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
+import DarkModeRoundedIcon from '@mui/icons-material/DarkModeRounded';
+import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
+import TextDecreaseRoundedIcon from '@mui/icons-material/TextDecreaseRounded';
+import TextIncreaseRoundedIcon from '@mui/icons-material/TextIncreaseRounded';
 import Editor from '@monaco-editor/react';
 import { useParams, useNavigate } from 'react-router-dom';
 
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { toggleTheme, setFontSize } from '@/features/editor/editorSlice';
 import quizService from '@/services/quizService';
 import problemService from '@/services/problemService';
-import { LANGUAGE_BOILERPLATE, MONACO_LANGUAGE_ID } from '../problems/monacoConfig';
+import { LANGUAGE_BOILERPLATE, MONACO_LANGUAGE_ID, defineMonacoThemes } from '../problems/monacoConfig';
+import { useInteractiveCompiler } from '../compiler/useInteractiveCompiler';
+import RuntimeConsolePanel from '../compiler/RuntimeConsolePanel';
 
 const ALL_LANGUAGES = [
-  { key: 'JAVA', label: 'Java', monaco: 'java' },
-  { key: 'PYTHON', label: 'Python 3', monaco: 'python' },
-  { key: 'CPP', label: 'C++', monaco: 'cpp' },
-  { key: 'C', label: 'C', monaco: 'c' },
-  { key: 'JAVASCRIPT', label: 'JavaScript', monaco: 'javascript' },
+  { key: 'JAVA', label: 'Java', monaco: 'java', filename: 'Main.java' },
+  { key: 'PYTHON', label: 'Python 3', monaco: 'python', filename: 'main.py' },
+  { key: 'CPP', label: 'C++', monaco: 'cpp', filename: 'main.cpp' },
+  { key: 'C', label: 'C', monaco: 'c', filename: 'main.c' },
+  { key: 'JAVASCRIPT', label: 'JavaScript', monaco: 'javascript', filename: 'script.js' },
+  { key: 'GO', label: 'Go', monaco: 'go', filename: 'main.go' },
+  { key: 'RUST', label: 'Rust', monaco: 'rust', filename: 'main.rs' },
 ];
+
+const DEFAULT_QUIZ_LANGUAGE_KEYS = ['JAVA', 'PYTHON', 'CPP', 'C', 'JAVASCRIPT'];
 
 const QuizAttemptPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
+  const { monacoTheme, fontSize } = useAppSelector((s) => s.editor);
+  const isDark = monacoTheme === 'ca-dark';
 
   const [quiz, setQuiz] = useState(null);
   const [result, setResult] = useState(null);
@@ -67,11 +82,13 @@ const QuizAttemptPage = () => {
 
   // Coding Problems state
   const [currentProblemIndex, setCurrentProblemIndex] = useState(0);
-  const [codingSolutions, setCodingSolutions] = useState({}); // { [problemId]: { code, language, score, status, output } }
+  const [codingSolutions, setCodingSolutions] = useState({}); // verified results: { [problemId]: { code, language, score, status } }
+  const [codeDrafts, setCodeDrafts] = useState({}); // what the student is typing: { [problemId]: { [LANGUAGE]: code } }
   const [activeLanguage, setActiveLanguage] = useState('JAVA');
-  const [customInput, setCustomInput] = useState('');
-  const [consoleOutput, setConsoleOutput] = useState(null);
-  const [runningCode, setRunningCode] = useState(false);
+  const [verifyingCode, setVerifyingCode] = useState(false);
+  const [showProblem, setShowProblem] = useState(true); // show/hide the problem statement panel
+
+  const compiler = useInteractiveCompiler();
 
   // Timer & Confirmation state
   const [timeLeft, setTimeLeft] = useState(null);
@@ -86,9 +103,9 @@ const QuizAttemptPage = () => {
         const quizData = res.data;
         setQuiz(quizData);
 
-        // Determine default active language based on allowedLanguages
+        // Determine default active language based on admin's allowedLanguages setting
         if (quizData.allowedLanguages && quizData.allowedLanguages.length > 0) {
-          setActiveLanguage(quizData.allowedLanguages[0]);
+          setActiveLanguage(String(quizData.allowedLanguages[0]).toUpperCase());
         }
 
         // Set default section: if no MCQs but coding problems exist, default to Coding
@@ -111,29 +128,28 @@ const QuizAttemptPage = () => {
       .finally(() => setLoading(false));
   }, [id]);
 
-  // Countdown timer effect
-  useEffect(() => {
-    if (result || timeLeft === null || quiz?.attempted) return;
-
-    if (timeLeft <= 0) {
-      handleFinalSubmit();
-      return;
-    }
-
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [timeLeft, result, quiz]);
-
-  // Filter allowed languages
+  // Filter allowed languages based on Admin test configuration
   const selectableLanguages = useMemo(() => {
-    if (!quiz?.allowedLanguages || quiz.allowedLanguages.length === 0) {
-      return ALL_LANGUAGES;
+    const allowed = Array.isArray(quiz?.allowedLanguages)
+      ? quiz.allowedLanguages.map((l) => String(l).toUpperCase())
+      : [];
+    if (allowed.length === 0) {
+      return ALL_LANGUAGES.filter((l) => DEFAULT_QUIZ_LANGUAGE_KEYS.includes(l.key));
     }
-    return ALL_LANGUAGES.filter((l) => quiz.allowedLanguages.includes(l.key));
+    const filtered = ALL_LANGUAGES.filter((l) => allowed.includes(l.key));
+    return filtered.length > 0 ? filtered : ALL_LANGUAGES.filter((l) => DEFAULT_QUIZ_LANGUAGE_KEYS.includes(l.key));
   }, [quiz?.allowedLanguages]);
+
+  useEffect(() => {
+    if (selectableLanguages.length > 0 && !selectableLanguages.some((l) => l.key === activeLanguage)) {
+      setActiveLanguage(selectableLanguages[0].key);
+    }
+  }, [selectableLanguages, activeLanguage]);
+
+  const activeLangMeta = useMemo(
+    () => selectableLanguages.find((l) => l.key === activeLanguage) || selectableLanguages[0] || ALL_LANGUAGES[0],
+    [selectableLanguages, activeLanguage]
+  );
 
   // Current coding problem
   const currentCodingProblem = useMemo(() => {
@@ -141,13 +157,16 @@ const QuizAttemptPage = () => {
     return quiz.codingProblems[currentProblemIndex] || quiz.codingProblems[0];
   }, [quiz?.codingProblems, currentProblemIndex]);
 
-  // Current code in editor
+  // Small helpers to convert the language key (JAVA, PYTHON...) for the editor and boilerplate.
+  const monacoLangId = activeLangMeta?.monaco || MONACO_LANGUAGE_ID[activeLanguage.toLowerCase()] || 'java';
+  const getBoilerplate = (lang) => LANGUAGE_BOILERPLATE[lang.toLowerCase()] || '';
+
+  // Current code in editor: the student's draft for this problem + language, or the starter template
   const currentCode = useMemo(() => {
     if (!currentCodingProblem) return '';
-    const sol = codingSolutions[currentCodingProblem.problemId];
-    if (sol && sol.code) return sol.code;
-    return LANGUAGE_BOILERPLATE[activeLanguage] || LANGUAGE_BOILERPLATE['JAVA'] || '';
-  }, [codingSolutions, currentCodingProblem, activeLanguage]);
+    const draft = codeDrafts[currentCodingProblem.problemId]?.[activeLanguage];
+    return draft !== undefined ? draft : getBoilerplate(activeLanguage);
+  }, [codeDrafts, currentCodingProblem, activeLanguage]);
 
   const handleSelectOption = (questionId, optionIndex) => {
     setAnswers((prev) => ({
@@ -156,23 +175,38 @@ const QuizAttemptPage = () => {
     }));
   };
 
+  // Save what the student types (separately for every problem and every language)
   const handleCodeChange = (newCode) => {
     if (!currentCodingProblem) return;
-    setCodingSolutions((prev) => ({
+    const pId = currentCodingProblem.problemId;
+    setCodeDrafts((prev) => ({
       ...prev,
-      [currentCodingProblem.problemId]: {
-        ...(prev[currentCodingProblem.problemId] || {}),
-        code: newCode,
-        language: activeLanguage,
-      },
+      [pId]: { ...(prev[pId] || {}), [activeLanguage]: newCode ?? '' },
     }));
   };
 
-  // Run Code against custom input
-  const handleRunCode = async () => {
-    if (!currentCodingProblem) return;
-    setRunningCode(true);
-    setConsoleOutput('Executing code...');
+  const handleLanguageChange = (nextLang) => {
+    if (!selectableLanguages.some((l) => l.key === nextLang)) return;
+    if (compiler.isRunning) {
+      compiler.stopRun();
+    }
+    setActiveLanguage(nextLang);
+    compiler.resetConsole();
+  };
+
+  const handleSelectProblem = (idx) => {
+    if (compiler.isRunning) {
+      compiler.stopRun();
+    }
+    setCurrentProblemIndex(idx);
+    compiler.resetConsole();
+  };
+
+  // Run with a sample test case's input from the left problem card
+  const runProgramWithSample = async (inputText) => {
+    if (!currentCodingProblem || compiler.isRunning || verifyingCode) return;
+    setVerifyingCode(true);
+    compiler.setStaticStatus('Running with sample input…');
 
     try {
       const slug = currentCodingProblem.slug;
@@ -181,29 +215,51 @@ const QuizAttemptPage = () => {
         res = await problemService.run(slug, {
           language: activeLanguage,
           code: currentCode,
-          customInput,
+          customInput: inputText,
         });
       } else {
         res = await problemService.compile({
           language: activeLanguage,
           code: currentCode,
-          input: customInput,
+          stdin: inputText,
         });
       }
       const data = res.data || res;
-      setConsoleOutput(data.output || data.stdout || data.stderr || 'Code executed successfully (no output).');
+      const text = data.output || data.stdout || data.stderr || '';
+      const failed = Boolean(data.verdict && data.verdict !== 'ACCEPTED');
+
+      compiler.showStaticResult({
+        verdict: data.verdict || (failed ? 'RUNTIME_ERROR' : 'ACCEPTED'),
+        text: text.trim() ? text : '(Program finished without printing anything)',
+        runtimeMs: data.runtimeMs ?? 0,
+        isError: failed,
+      });
     } catch (err) {
-      setConsoleOutput(err.response?.data?.message || err.message || 'Execution error.');
+      compiler.showStaticResult({
+        verdict: 'RUNTIME_ERROR',
+        text: err.response?.data?.message || err.message || 'Execution error.',
+        isError: true,
+      });
     } finally {
-      setRunningCode(false);
+      setVerifyingCode(false);
     }
+  };
+
+  // Run button: interactive line-by-line runtime execution (same engine & UX as Code section)
+  const handleRunCode = () => {
+    if (!currentCodingProblem || verifyingCode) return;
+    compiler.startStreamRun({
+      language: activeLanguage.toLowerCase(),
+      code: currentCode,
+      startingMessage: `Preparing ${activeLangMeta?.label || activeLanguage} runtime…`,
+    });
   };
 
   // Submit and verify code for current problem
   const handleSaveProblemCode = async () => {
-    if (!currentCodingProblem) return;
-    setRunningCode(true);
-    setConsoleOutput('Validating solution against test cases...');
+    if (!currentCodingProblem || compiler.isRunning || verifyingCode) return;
+    setVerifyingCode(true);
+    compiler.setStaticStatus('Validating solution against test cases…');
 
     try {
       const slug = currentCodingProblem.slug;
@@ -217,7 +273,7 @@ const QuizAttemptPage = () => {
         res = await problemService.compile({
           language: activeLanguage,
           code: currentCode,
-          input: '',
+          stdin: '',
         });
       }
 
@@ -236,31 +292,56 @@ const QuizAttemptPage = () => {
         },
       }));
 
-      setConsoleOutput(
-        isAccepted
-          ? `✓ Accepted! All sample test cases passed (${points}/${currentCodingProblem.points || 20} points awarded).`
-          : `✗ Test evaluation: ${data.judgeOutput || data.verdict || 'Wrong Answer or Runtime Error'}`
-      );
+      compiler.showStaticResult({
+        verdict: isAccepted ? 'ACCEPTED' : (data.verdict || 'WRONG_ANSWER'),
+        label: isAccepted ? 'Solution Verified' : 'Verification Failed',
+        text: isAccepted
+          ? `✓ Accepted! All test cases passed (${points}/${currentCodingProblem.points || 20} points awarded).`
+          : `✗ Test evaluation: ${data.judgeOutput || data.verdict || 'Wrong Answer or Runtime Error'}`,
+        runtimeMs: data.runtimeMs ?? null,
+        isError: !isAccepted,
+      });
     } catch (err) {
-      setConsoleOutput(err.response?.data?.message || 'Verification error.');
+      compiler.showStaticResult({
+        verdict: 'RUNTIME_ERROR',
+        label: 'Verification Error',
+        text: err.response?.data?.message || 'Verification error.',
+        isError: true,
+      });
     } finally {
-      setRunningCode(false);
+      setVerifyingCode(false);
     }
   };
 
   // Final Assessment Submit
-  const handleFinalSubmit = () => {
+  const handleFinalSubmit = useCallback(() => {
     if (submitting) return;
     setSubmitting(true);
     setShowConfirm(false);
 
-    const codingSubmissionsArray = Object.keys(codingSolutions).map((pId) => ({
-      problemId: pId,
-      code: codingSolutions[pId]?.code || '',
-      language: codingSolutions[pId]?.language || activeLanguage,
-      score: codingSolutions[pId]?.score || 0,
-      status: codingSolutions[pId]?.status || 'SUBMITTED',
-    }));
+    // Send every problem the student worked on. Verified ones keep their score,
+    // problems that were only typed (never verified) are sent with 0 score.
+    const touchedIds = Array.from(new Set([...Object.keys(codingSolutions), ...Object.keys(codeDrafts)]));
+    const codingSubmissionsArray = touchedIds.map((pId) => {
+      const verified = codingSolutions[pId];
+      if (verified) {
+        return {
+          problemId: pId,
+          code: verified.code || '',
+          language: verified.language || activeLanguage,
+          score: verified.score || 0,
+          status: verified.status || 'SUBMITTED',
+        };
+      }
+      const draftLang = Object.keys(codeDrafts[pId] || {})[0] || activeLanguage;
+      return {
+        problemId: pId,
+        code: codeDrafts[pId]?.[draftLang] || '',
+        language: draftLang,
+        score: 0,
+        status: 'SUBMITTED',
+      };
+    });
 
     quizService
       .submit(id, {
@@ -272,7 +353,23 @@ const QuizAttemptPage = () => {
       })
       .catch((err) => alert(err.response?.data?.message || 'Failed to submit test.'))
       .finally(() => setSubmitting(false));
-  };
+  }, [submitting, codingSolutions, codeDrafts, activeLanguage, id, answers]);
+
+  // Countdown timer effect
+  useEffect(() => {
+    if (result || timeLeft === null || quiz?.attempted) return;
+
+    if (timeLeft <= 0) {
+      handleFinalSubmit();
+      return;
+    }
+
+    const timer = setInterval(() => {
+      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [timeLeft, result, quiz, handleFinalSubmit]);
 
   const formatTime = (secs) => {
     if (secs === null || secs === undefined) return '00:00';
@@ -760,7 +857,7 @@ const QuizAttemptPage = () => {
                     <Chip
                       key={cp.problemId}
                       label={`Problem ${idx + 1}: ${cp.title} (${cp.points || 20} pts)`}
-                      onClick={() => setCurrentProblemIndex(idx)}
+                      onClick={() => handleSelectProblem(idx)}
                       color={isCurrent ? 'primary' : sol ? 'success' : 'default'}
                       variant={isCurrent ? 'filled' : 'outlined'}
                       sx={{
@@ -776,10 +873,19 @@ const QuizAttemptPage = () => {
             </Paper>
           )}
 
-          {/* Split Screen Workspace */}
-          <Grid container spacing={2}>
-            {/* Left: Problem Statement */}
-            <Grid item xs={12} md={5}>
+          {/* ============ ONLINE COMPILER WORKSPACE ============ */}
+          {/* Desktop: [ Problem | Editor | Output terminal ].  Small screens: everything stacked. */}
+          <Box
+            sx={{
+              display: 'flex',
+              flexDirection: { xs: 'column', md: 'row' },
+              gap: 2,
+              height: { md: 'calc(100vh - 260px)' },
+              minHeight: { md: 560 },
+            }}
+          >
+            {/* LEFT: Problem Statement (can be hidden) */}
+            {showProblem && (
               <Paper
                 elevation={0}
                 sx={{
@@ -787,7 +893,9 @@ const QuizAttemptPage = () => {
                   borderRadius: 3,
                   bgcolor: '#FFFFFF',
                   border: '1px solid #E2E8F0',
-                  height: 'calc(100vh - 250px)',
+                  flex: { md: '0 0 32%' },
+                  minWidth: 0,
+                  maxHeight: { xs: 360, md: 'none' },
                   overflowY: 'auto',
                 }}
               >
@@ -840,16 +948,33 @@ const QuizAttemptPage = () => {
                         elevation={0}
                         sx={{ p: 1.5, mb: 1.5, bgcolor: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 2 }}
                       >
-                        <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748B', display: 'block' }}>
-                          Input:
-                        </Typography>
-                        <Typography variant="caption" sx={{ fontFamily: "'JetBrains Mono', monospace", display: 'block', mb: 1 }}>
+                        <Stack direction="row" justifyContent="space-between" alignItems="center">
+                          <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748B' }}>
+                            Input:
+                          </Typography>
+                          {/* One click runs your code with this sample input */}
+                          <Button
+                            size="small"
+                            disabled={compiler.isRunning || verifyingCode}
+                            onClick={() => runProgramWithSample(stc.input || '')}
+                            sx={{ textTransform: 'none', fontSize: '0.7rem', minWidth: 0, py: 0 }}
+                          >
+                            Run with this input
+                          </Button>
+                        </Stack>
+                        <Typography
+                          variant="caption"
+                          sx={{ fontFamily: "'JetBrains Mono', monospace", display: 'block', mb: 1, whiteSpace: 'pre-wrap' }}
+                        >
                           {stc.input || '(empty)'}
                         </Typography>
                         <Typography variant="caption" sx={{ fontWeight: 700, color: '#64748B', display: 'block' }}>
                           Expected Output:
                         </Typography>
-                        <Typography variant="caption" sx={{ fontFamily: "'JetBrains Mono', monospace", color: '#10B981', fontWeight: 600 }}>
+                        <Typography
+                          variant="caption"
+                          sx={{ fontFamily: "'JetBrains Mono', monospace", color: '#10B981', fontWeight: 600, whiteSpace: 'pre-wrap' }}
+                        >
                           {stc.expectedOutput || '(empty)'}
                         </Typography>
                       </Paper>
@@ -857,39 +982,88 @@ const QuizAttemptPage = () => {
                   </Box>
                 )}
               </Paper>
-            </Grid>
+            )}
 
-            {/* Right: Monaco Editor & Console */}
-            <Grid item xs={12} md={7}>
+            {/* RIGHT: Compiler (Code Section UI/UX: Editor + Unified Runtime Console) */}
+            <Box
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                display: 'flex',
+                flexDirection: { xs: 'column', lg: 'row' },
+                gap: 2,
+              }}
+            >
+              {/* Editor Panel (matches OnlineCompilerPage design) */}
               <Paper
                 elevation={0}
                 sx={{
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: { xs: 400, lg: 0 },
                   borderRadius: 3,
-                  bgcolor: '#FFFFFF',
-                  border: '1px solid #E2E8F0',
-                  height: 'calc(100vh - 250px)',
                   display: 'flex',
                   flexDirection: 'column',
                   overflow: 'hidden',
+                  bgcolor: '#FFFFFF',
+                  border: '1px solid #E2E8F0',
                 }}
               >
-                {/* Editor Header Bar with Allowed Languages */}
-                <Box sx={{ p: 1.5, bgcolor: '#0F172A', color: '#FFFFFF', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Stack direction="row" spacing={1.5} alignItems="center">
-                    <Typography variant="caption" sx={{ color: '#94A3B8', fontWeight: 600 }}>
-                      Language:
-                    </Typography>
+                {/* Header Bar */}
+                <Stack
+                  direction="row"
+                  alignItems="center"
+                  justifyContent="space-between"
+                  flexWrap="wrap"
+                  gap={1}
+                  sx={{ px: 2, py: 1.2, borderBottom: '1px solid #E2E8F0', bgcolor: '#FAFAFA' }}
+                >
+                  <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
+                    <Button
+                      size="small"
+                      onClick={() => setShowProblem((v) => !v)}
+                      startIcon={<MenuBookRoundedIcon />}
+                      sx={{
+                        color: '#475569',
+                        textTransform: 'none',
+                        fontWeight: 600,
+                        borderRadius: 1.5,
+                        '&:hover': { bgcolor: '#F1F5F9', color: '#0F172A' },
+                      }}
+                    >
+                      {showProblem ? 'Hide Problem' : 'Show Problem'}
+                    </Button>
+
+                    <Chip
+                      label={activeLangMeta.filename}
+                      size="small"
+                      sx={{
+                        fontFamily: "'JetBrains Mono', monospace",
+                        fontWeight: 600,
+                        fontSize: '0.75rem',
+                        borderRadius: 1.5,
+                        bgcolor: '#FFFFFF',
+                        color: '#0F172A',
+                        border: '1px solid #E2E8F0',
+                      }}
+                    />
+
+                    {/* Admin-restricted Language Dropdown */}
                     <Select
                       size="small"
                       value={activeLanguage}
-                      onChange={(e) => setActiveLanguage(e.target.value)}
+                      onChange={(e) => handleLanguageChange(e.target.value)}
+                      disabled={selectableLanguages.length <= 1}
                       sx={{
-                        height: 32,
-                        bgcolor: '#1E293B',
-                        color: '#FFFFFF',
-                        fontSize: '0.8rem',
+                        height: 30,
+                        bgcolor: '#FFFFFF',
+                        color: '#0F172A',
+                        fontSize: '0.78rem',
                         fontWeight: 600,
-                        '& .MuiSvgIcon-root': { color: '#FFFFFF' },
+                        borderRadius: 1.5,
+                        '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E2E8F0' },
+                        '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: '#CBD5E1' },
+                        '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: '#F59E0B' },
                       }}
                     >
                       {selectableLanguages.map((lang) => (
@@ -900,93 +1074,107 @@ const QuizAttemptPage = () => {
                     </Select>
                   </Stack>
 
-                  <Stack direction="row" spacing={1}>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<PlayArrowRoundedIcon />}
-                      onClick={handleRunCode}
-                      disabled={runningCode}
-                      sx={{
-                        color: '#E2E8F0',
-                        borderColor: '#334155',
-                        textTransform: 'none',
-                        fontWeight: 600,
-                        '&:hover': { borderColor: '#94A3B8', bgcolor: '#1E293B' },
-                      }}
-                    >
-                      Run Custom Input
-                    </Button>
+                  <Stack direction="row" spacing={0.75} alignItems="center">
+                    <Tooltip title="Decrease font size">
+                      <IconButton size="small" onClick={() => dispatch(setFontSize(Math.max(11, fontSize - 1)))} sx={{ color: '#64748B' }}>
+                        <TextDecreaseRoundedIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title="Increase font size">
+                      <IconButton size="small" onClick={() => dispatch(setFontSize(Math.min(22, fontSize + 1)))} sx={{ color: '#64748B' }}>
+                        <TextIncreaseRoundedIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title="Toggle theme">
+                      <IconButton size="small" onClick={() => dispatch(toggleTheme())} sx={{ color: '#64748B' }}>
+                        {isDark ? (
+                          <DarkModeRoundedIcon fontSize="small" />
+                        ) : (
+                          <LightModeRoundedIcon fontSize="small" />
+                        )}
+                      </IconButton>
+                    </Tooltip>
+
+                    {compiler.isRunning ? (
+                      <Button
+                        size="small"
+                        variant="contained"
+                        color="error"
+                        startIcon={<StopRoundedIcon />}
+                        onClick={compiler.stopRun}
+                        sx={{ px: 2, fontWeight: 700, textTransform: 'none' }}
+                      >
+                        Stop
+                      </Button>
+                    ) : (
+                      <Button
+                        size="small"
+                        variant="contained"
+                        color="primary"
+                        startIcon={<PlayArrowRoundedIcon />}
+                        onClick={handleRunCode}
+                        disabled={verifyingCode}
+                        sx={{
+                          px: 2.25,
+                          fontWeight: 700,
+                          textTransform: 'none',
+                          boxShadow: '0 2px 8px rgba(245, 158, 11, 0.25)',
+                        }}
+                      >
+                        Run
+                      </Button>
+                    )}
 
                     <Button
                       size="small"
-                      variant="contained"
+                      variant="outlined"
                       startIcon={<SendRoundedIcon />}
                       onClick={handleSaveProblemCode}
-                      disabled={runningCode}
+                      disabled={compiler.isRunning || verifyingCode}
                       sx={{
-                        bgcolor: '#F59E0B',
-                        '&:hover': { bgcolor: '#D97706' },
-                        color: '#0F172A',
+                        borderColor: '#10B981',
+                        color: '#047857',
+                        bgcolor: '#ECFDF5',
+                        '&:hover': { borderColor: '#059669', bgcolor: '#D1FAE5' },
                         textTransform: 'none',
                         fontWeight: 700,
                       }}
                     >
-                      Verify & Save Solution
+                      {verifyingCode ? 'Verifying…' : 'Verify & Save'}
                     </Button>
                   </Stack>
-                </Box>
+                </Stack>
 
-                {/* Monaco Code Editor */}
+                {/* Monaco Editor */}
                 <Box sx={{ flex: 1, minHeight: 0 }}>
                   <Editor
                     height="100%"
-                    language={MONACO_LANGUAGE_ID[activeLanguage] || 'java'}
-                    theme="vs-dark"
+                    language={monacoLangId}
+                    theme={monacoTheme}
+                    beforeMount={defineMonacoThemes}
                     value={currentCode}
                     onChange={handleCodeChange}
                     options={{
-                      fontSize: 13,
+                      fontSize,
                       minimap: { enabled: false },
                       scrollBeyondLastLine: false,
                       tabSize: 4,
                       automaticLayout: true,
+                      fontFamily: "'JetBrains Mono', monospace",
+                      padding: { top: 14 },
                     }}
                   />
                 </Box>
-
-                {/* Console Output Drawer */}
-                <Box sx={{ borderTop: '1px solid #E2E8F0', p: 1.5, bgcolor: '#F8FAFC', maxHeight: 130, overflowY: 'auto' }}>
-                  <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
-                    <TextField
-                      size="small"
-                      placeholder="Custom stdin input (e.g. 5\n1 2 3 4 5)..."
-                      value={customInput}
-                      onChange={(e) => setCustomInput(e.target.value)}
-                      sx={{ flex: 1 }}
-                      inputProps={{ style: { fontSize: 12, fontFamily: "'JetBrains Mono', monospace" } }}
-                    />
-                  </Stack>
-
-                  {consoleOutput && (
-                    <Paper elevation={0} sx={{ p: 1, bgcolor: '#0F172A', borderRadius: 1.5 }}>
-                      <Typography
-                        variant="caption"
-                        sx={{
-                          fontFamily: "'JetBrains Mono', monospace",
-                          color: consoleOutput.includes('✓') ? '#4ADE80' : '#F87171',
-                          whiteSpace: 'pre-wrap',
-                          display: 'block',
-                        }}
-                      >
-                        {consoleOutput}
-                      </Typography>
-                    </Paper>
-                  )}
-                </Box>
               </Paper>
-            </Grid>
-          </Grid>
+
+              {/* Unified Runtime Console Panel (same UI/UX & interactive input as Code section) */}
+              <RuntimeConsolePanel
+                compiler={compiler}
+                isDark={isDark}
+                sx={{ width: { xs: '100%', lg: '40%' }, minHeight: { xs: 300, lg: 0 } }}
+              />
+            </Box>
+          </Box>
         </Box>
       )}
 

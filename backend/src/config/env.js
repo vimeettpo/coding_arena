@@ -19,10 +19,7 @@ const env = {
   },
 
   cors: {
-    allowedOrigins: (
-      process.env.CORS_ALLOWED_ORIGINS ||
-      'https://coding-arena-17oz.vercel.app,https://coding-arena-topaz.vercel.app,http://localhost:5173'
-    ).split(','),
+    allowedOrigins: (process.env.CORS_ALLOWED_ORIGINS || 'http://localhost:5173').split(','),
   },
 
 
@@ -36,6 +33,11 @@ const env = {
   },
 
   adminSecretCode: process.env.ADMIN_SECRET_CODE || 'codearena-admin-2026',
+
+  email: {
+    resendApiKey: process.env.RESEND_API_KEY || '',
+    fromEmail: process.env.EMAIL_FROM || 'CodeArena <onboarding@resend.dev>',
+  },
 };
 
 if (env.nodeEnv === 'production') {

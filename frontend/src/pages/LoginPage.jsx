@@ -108,6 +108,11 @@ const LoginPage = () => {
             Account created successfully! Please sign in with your credentials.
           </Alert>
         )}
+        {location.state?.passwordReset && (
+          <Alert severity="success" sx={{ mb: 2, borderRadius: 2 }}>
+            Password updated successfully! Please sign in with your new password.
+          </Alert>
+        )}
         {(error || localError) && (
           <Alert severity="error" sx={{ mb: 2, borderRadius: 2 }}>
             {localError || error}

@@ -25,13 +25,18 @@ const verifyOtpSchema = z.object({
 });
 
 const forgotPasswordSchema = z.object({
-  email: z.string().email(),
+  email: z.string().trim().email('Please enter a valid email address.'),
+});
+
+const verifyResetOtpSchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address.'),
+  code: z.string().trim().regex(/^\d{6}$/, 'Please enter the 6-digit OTP.'),
 });
 
 const resetPasswordSchema = z.object({
-  email: z.string().email(),
-  code: z.string().optional().default(''),
-  newPassword: z.string().min(8).max(72),
+  email: z.string().trim().email('Please enter a valid email address.'),
+  code: z.string().trim().regex(/^\d{6}$/, 'Please enter the 6-digit OTP.'),
+  newPassword: passwordRule.max(72, 'Password must be 72 characters or fewer.'),
 });
 
 const refreshTokenSchema = z.object({
@@ -43,6 +48,7 @@ module.exports = {
   loginSchema,
   verifyOtpSchema,
   forgotPasswordSchema,
+  verifyResetOtpSchema,
   resetPasswordSchema,
   refreshTokenSchema,
 };

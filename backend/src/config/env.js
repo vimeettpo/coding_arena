@@ -33,6 +33,11 @@ const env = {
   },
 
   adminSecretCode: process.env.ADMIN_SECRET_CODE || 'codearena-admin-2026',
+
+  email: {
+    resendApiKey: process.env.RESEND_API_KEY || '',
+    fromEmail: process.env.EMAIL_FROM || 'CodeArena <onboarding@resend.dev>',
+  },
 };
 
 if (env.nodeEnv === 'production') {

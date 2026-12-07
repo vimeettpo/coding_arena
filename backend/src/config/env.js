@@ -6,7 +6,7 @@ function bool(value, fallback) {
 }
 
 const env = {
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv: process.env.NODE_ENV || (process.env.VERCEL ? 'production' : 'development'),
   port: parseInt(process.env.PORT || '8080', 10),
 
   databaseUrl: process.env.DATABASE_URL,

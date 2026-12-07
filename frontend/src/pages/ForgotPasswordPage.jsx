@@ -239,8 +239,8 @@ const ForgotPasswordPage = () => {
         {step === 1 && (
           <Box component="form" onSubmit={handleVerifyOtpSubmit}>
             <Stack spacing={2.5}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+              <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1.5}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}>
                   OTP sent to <strong>{email}</strong>
                 </Typography>
                 <Link

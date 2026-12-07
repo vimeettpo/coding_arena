@@ -1,10 +1,57 @@
+const nodemailer = require('nodemailer');
 const env = require('../config/env');
+const { AppError } = require('../common/errors');
 
-async function sendEmail({ to, subject, html, text }) {
-  const apiKey = env.email?.resendApiKey;
-  if (!apiKey) {
-    return { sent: false, reason: 'RESEND_API_KEY not configured' };
+let cachedTransporter = null;
+
+function inferSmtpHost(user) {
+  const lower = String(user || '').toLowerCase();
+  if (lower.endsWith('@gmail.com') || lower.endsWith('@googlemail.com')) return 'smtp.gmail.com';
+  if (lower.endsWith('@outlook.com') || lower.endsWith('@hotmail.com') || lower.endsWith('@live.com')) return 'smtp.office365.com';
+  return '';
+}
+
+function getSmtpTransporter() {
+  if (cachedTransporter) return cachedTransporter;
+
+  const { smtpHost, smtpPort, smtpSecure, smtpUser, smtpPass } = env.email || {};
+  const resolvedHost = smtpHost || inferSmtpHost(smtpUser);
+
+  if (resolvedHost && smtpUser && smtpPass) {
+    cachedTransporter = nodemailer.createTransport({
+      host: resolvedHost,
+      port: smtpPort || 587,
+      secure: Boolean(smtpSecure),
+      auth: {
+        user: smtpUser,
+        pass: smtpPass,
+      },
+    });
+    return cachedTransporter;
   }
+
+  // Allow unauthenticated local SMTP servers (e.g. MailHog / Mailpit) only for local hosts.
+  const isLocalSmtp = /^(localhost|127\.0\.0\.1|mailhog|mailpit)$/i.test(smtpHost);
+  if (smtpHost && isLocalSmtp) {
+    cachedTransporter = nodemailer.createTransport({
+      host: smtpHost,
+      port: smtpPort || 1025,
+      secure: Boolean(smtpSecure),
+    });
+    return cachedTransporter;
+  }
+
+  return null;
+}
+
+function formatFromAddress() {
+  const raw = env.email?.fromEmail || 'CodeArena <no-reply@codearena.local>';
+  return raw.includes('<') ? raw : `CodeArena <${raw}>`;
+}
+
+async function sendViaResend({ to, subject, html, text }) {
+  const apiKey = env.email?.resendApiKey;
+  if (!apiKey) return null;
 
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -13,7 +60,7 @@ async function sendEmail({ to, subject, html, text }) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      from: env.email.fromEmail,
+      from: formatFromAddress(),
       to: Array.isArray(to) ? to : [to],
       subject,
       html,
@@ -28,7 +75,26 @@ async function sendEmail({ to, subject, html, text }) {
   }
 
   const data = await response.json().catch(() => ({}));
-  return { sent: true, id: data.id || null };
+  return { sent: true, provider: 'resend', id: data.id || null };
+}
+
+async function sendEmail({ to, subject, html, text }) {
+  const transporter = getSmtpTransporter();
+  if (transporter) {
+    const info = await transporter.sendMail({
+      from: formatFromAddress(),
+      to: Array.isArray(to) ? to.join(', ') : to,
+      subject,
+      text,
+      html,
+    });
+    return { sent: true, provider: 'smtp', id: info.messageId || null };
+  }
+
+  const resendResult = await sendViaResend({ to, subject, html, text });
+  if (resendResult) return resendResult;
+
+  return { sent: false, reason: 'SMTP_USER/SMTP_PASS (or RESEND_API_KEY) not configured' };
 }
 
 function escapeHtml(str) {
@@ -60,16 +126,16 @@ async function sendOtp({ to, name, otp, expiryMinutes = 10 }) {
   try {
     const res = await sendEmail({ to, subject, html, text });
     if (!res.sent) {
-      console.info(`[AUTH OTP] Password reset OTP for ${to}: ${otp} (set RESEND_API_KEY in backend/.env to send via email)`);
+      if (env.nodeEnv === 'production') {
+        throw new AppError(500, 'Email service is not configured. Please configure SMTP settings.');
+      }
+      console.info(`[AUTH OTP] Password reset OTP for ${to}: ${otp} (configure SMTP_USER & SMTP_PASS in backend/.env to send real emails)`);
     }
     return res;
   } catch (err) {
-    console.error(`[AUTH OTP] Failed to send email to ${to}:`, err.message);
-    if (env.nodeEnv === 'production') {
-      throw err;
-    }
-    console.info(`[AUTH OTP] Dev fallback OTP for ${to}: ${otp}`);
-    return { sent: false, reason: err.message };
+    if (err instanceof AppError) throw err;
+    console.error(`[AUTH OTP] SMTP/email delivery failed for ${to}:`, err.message);
+    throw new AppError(502, `Failed to send OTP email: ${err.message}`);
   }
 }
 

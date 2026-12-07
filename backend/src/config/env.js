@@ -35,8 +35,13 @@ const env = {
   adminSecretCode: process.env.ADMIN_SECRET_CODE || 'codearena-admin-2026',
 
   email: {
+    smtpHost: process.env.SMTP_HOST || '',
+    smtpPort: parseInt(process.env.SMTP_PORT || '587', 10),
+    smtpSecure: bool(process.env.SMTP_SECURE, process.env.SMTP_PORT === '465'),
+    smtpUser: process.env.SMTP_USER || '',
+    smtpPass: process.env.SMTP_PASS || '',
     resendApiKey: process.env.RESEND_API_KEY || '',
-    fromEmail: process.env.EMAIL_FROM || 'CodeArena <onboarding@resend.dev>',
+    fromEmail: process.env.EMAIL_FROM || process.env.SMTP_USER || 'CodeArena <onboarding@resend.dev>',
   },
 };
 

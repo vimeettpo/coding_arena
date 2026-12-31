@@ -27,6 +27,9 @@ import ProblemsListPage from '@/features/problems/ProblemsListPage';
 import ProblemWorkspacePage from '@/features/problems/ProblemWorkspacePage';
 import OnlineCompilerPage from '@/features/compiler/OnlineCompilerPage';
 import ContestsListPage from '@/features/contests/ContestsListPage';
+import ContestArenaPage from '@/features/contests/ContestArenaPage';
+import CertificatesPage from '@/features/certificates/CertificatesPage';
+import VerifyCertificatePage from '@/features/certificates/VerifyCertificatePage';
 import LeaderboardPage from '@/features/leaderboard/LeaderboardPage';
 
 import TrainerQuizzesPage from '@/features/quizzes/TrainerQuizzesPage';
@@ -50,6 +53,7 @@ function App() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/verify/:certId" element={<VerifyCertificatePage />} />
           <Route path="/forgot-password" element={<ComingSoon title="Forgot password" description="Password reset via OTP verification." />} />
         </Route>
 
@@ -69,10 +73,11 @@ function App() {
             <Route path="/compiler" element={<OnlineCompilerPage />} />
             <Route path="/problems/practice" element={<ProblemsListPage />} />
             <Route path="/problems/:slug" element={<ProblemWorkspacePage />} />
+            <Route path="/contests/:id" element={<ContestArenaPage />} />
             <Route path="/assignments" element={<ComingSoon title="Assignments" description="Deadlines, submissions and feedback in one place." />} />
             <Route path="/quizzes" element={<StudentQuizzesPage />} />
             <Route path="/quizzes/:id/attempt" element={<QuizAttemptPage />} />
-            <Route path="/certificates" element={<ComingSoon title="Certificates" description="Download your QR-verified certificates." />} />
+            <Route path="/certificates" element={<CertificatesPage />} />
           </Route>
         </Route>
 

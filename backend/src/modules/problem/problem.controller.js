@@ -15,7 +15,8 @@ async function detail(req, res) {
 
 async function run(req, res) {
   const { language, code, customInput } = req.body;
-  const data = await submissionService.run(req.params.slug, language, code, customInput);
+  const { contestId } = req.query;
+  const data = await submissionService.run(req.params.slug, language, code, customInput, req.user, contestId || null);
   res.json(ApiResponse.ok(data));
 }
 
@@ -27,7 +28,8 @@ async function submit(req, res) {
 }
 
 async function submissions(req, res) {
-  const data = await submissionService.history(req.params.slug, req.user);
+  const { contestId } = req.query;
+  const data = await submissionService.history(req.params.slug, req.user, contestId || null);
   res.json(ApiResponse.ok(data));
 }
 
@@ -49,4 +51,77 @@ async function compile(req, res) {
   }));
 }
 
-module.exports = { list, detail, run, submit, submissions, create, compile };
+async function compileStream(req, res) {
+  const { language, code } = req.body;
+  const universalCompiler = require('../submission/judge/universalCompiler');
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  let closed = false;
+  let activeSessionId = null;
+
+  const sendEvent = (event, data) => {
+    if (event === 'session' && data?.sessionId) {
+      activeSessionId = data.sessionId;
+    }
+    if (closed || res.writableEnded) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    if (event === 'done') {
+      closed = true;
+      res.end();
+    }
+  };
+
+  res.on('close', () => {
+    if (closed) return;
+    closed = true;
+    if (activeSessionId) {
+      universalCompiler.stopSession(activeSessionId);
+    }
+  });
+
+  activeSessionId = await universalCompiler.startInteractiveSession({
+    language,
+    code,
+    emit: sendEvent,
+  });
+}
+
+async function compileInput(req, res) {
+  const { sessionId, input } = req.body;
+  const universalCompiler = require('../submission/judge/universalCompiler');
+  const accepted = universalCompiler.sendSessionInput(sessionId, input);
+  res.json(ApiResponse.ok({ accepted }));
+}
+
+async function compileEof(req, res) {
+  const { sessionId } = req.body;
+  const universalCompiler = require('../submission/judge/universalCompiler');
+  const accepted = universalCompiler.endSessionInput(sessionId);
+  res.json(ApiResponse.ok({ accepted }));
+}
+
+async function compileStop(req, res) {
+  const { sessionId } = req.body;
+  const universalCompiler = require('../submission/judge/universalCompiler');
+  const stopped = universalCompiler.stopSession(sessionId);
+  res.json(ApiResponse.ok({ stopped }));
+}
+
+module.exports = {
+  list,
+  detail,
+  run,
+  submit,
+  submissions,
+  create,
+  compile,
+  compileStream,
+  compileInput,
+  compileEof,
+  compileStop,
+};

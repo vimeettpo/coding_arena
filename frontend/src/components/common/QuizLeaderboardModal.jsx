@@ -14,6 +14,7 @@ import {
   Stack,
   Chip,
   Box,
+  Paper,
   CircularProgress,
   TextField,
   InputAdornment,
@@ -85,18 +86,8 @@ const QuizLeaderboardModal = ({ open, quizId, quizTitle = '', onClose }) => {
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle
-  sx={{
-    p: 2.5,
-    pb: 1.5,
-    position: 'relative',
-  }}
->
-  <Stack
-    direction="row"
-    alignItems="center"
-    sx={{ pr: 5 }}
-  >
+      <DialogTitle sx={{ p: 2.5, pb: 1.5 }}>
+        <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Stack direction="row" spacing={1.5} alignItems="center">
             <Box
               sx={{
@@ -118,23 +109,9 @@ const QuizLeaderboardModal = ({ open, quizId, quizTitle = '', onClose }) => {
               </Typography>
             </Box>
           </Stack>
-          <IconButton
-            onClick={onClose}
-            size="small"
-            aria-label="Close test leaderboard"
-            sx={{
-             position: 'absolute',
-             top: 16,
-             right: 16,
-             color: '#64748B',
-             '&:hover': {
-             bgcolor: '#F1F5F9',
-             color: '#0F172A',
-             },
-            }} 
-         >
-           <CloseRoundedIcon />
-         </IconButton>
+          <IconButton onClick={onClose} size="small">
+            <CloseRoundedIcon />
+          </IconButton>
         </Stack>
       </DialogTitle>
 
@@ -195,7 +172,7 @@ const QuizLeaderboardModal = ({ open, quizId, quizTitle = '', onClose }) => {
               <TableBody>
                 {filteredStandings.map((s) => {
                   return (
-                    <TableRow key={s.userId} hover sx={{ '& td': { borderColor: '#E2E8F0' } }}>
+                    <TableRow key={s.userId || `${s.rank}-${s.name}`} hover sx={{ '& td': { borderColor: '#E2E8F0' } }}>
                       <TableCell align="center">
                         {s.rank === 1 ? (
                           <Chip label="#1 🥇" size="small" sx={{ bgcolor: '#FEF3C7', color: '#D97706', fontWeight: 800 }} />

@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import {
   Dialog,
@@ -25,6 +26,7 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
     description: '',
     startTime: '',
     endTime: '',
+    durationMinutes: 60,
     targetBranch: 'ALL',
     targetYear: 'ALL',
     allowedLanguages: [],
@@ -44,6 +46,7 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
   const toggleLanguage = (langKey) => {
     setFormData((prev) => {
       const exists = prev.allowedLanguages.includes(langKey);
+
       return {
         ...prev,
         allowedLanguages: exists
@@ -61,6 +64,7 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
   useEffect(() => {
     if (open) {
       setLoadingProblems(true);
+
       adminService
         .getProblems({ size: 100 })
         .then((res) => {
@@ -73,24 +77,33 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
         setFormData({
           title: contest.title || '',
           description: contest.description || '',
-          startTime: contest.startTime ? new Date(contest.startTime).toISOString().slice(0, 16) : '',
-          endTime: contest.endTime ? new Date(contest.endTime).toISOString().slice(0, 16) : '',
+          startTime: contest.startTime
+            ? new Date(contest.startTime).toISOString().slice(0, 16)
+            : '',
+          endTime: contest.endTime
+            ? new Date(contest.endTime).toISOString().slice(0, 16)
+            : '',
+          durationMinutes: Number(contest.durationMinutes) || 60,
           targetBranch: contest.targetBranch || 'ALL',
           targetYear: contest.targetYear || 'ALL',
-          allowedLanguages: Array.isArray(contest.allowedLanguages) ? contest.allowedLanguages : [],
+          allowedLanguages: Array.isArray(contest.allowedLanguages)
+            ? contest.allowedLanguages
+            : [],
           passingPercentage: contest.passingPercentage || 50,
           negativeMarking: Boolean(contest.negativeMarking),
           problemIds: contest.problemIds || [],
         });
       } else {
         const now = new Date();
-        const start = new Date(now.getTime() + 10 * 60 * 1000); // 10 mins later
-        const end = new Date(now.getTime() + 130 * 60 * 1000); // 2 hours later
+        const start = new Date(now.getTime() + 10 * 60 * 1000);
+        const end = new Date(now.getTime() + 130 * 60 * 1000);
+
         setFormData({
           title: '',
           description: '',
           startTime: start.toISOString().slice(0, 16),
           endTime: end.toISOString().slice(0, 16),
+          durationMinutes: 60,
           targetBranch: 'ALL',
           targetYear: 'ALL',
           allowedLanguages: [],
@@ -99,6 +112,7 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
           problemIds: [],
         });
       }
+
       setError('');
     }
   }, [open, contest]);
@@ -106,9 +120,12 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
   const toggleProblem = (id) => {
     setFormData((prev) => {
       const exists = prev.problemIds.includes(id);
+
       return {
         ...prev,
-        problemIds: exists ? prev.problemIds.filter((p) => p !== id) : [...prev.problemIds, id],
+        problemIds: exists
+          ? prev.problemIds.filter((p) => p !== id)
+          : [...prev.problemIds, id],
       };
     });
   };
@@ -127,11 +144,23 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
       return;
     }
 
+    const durationMinutes = Number(formData.durationMinutes);
+
+    if (!Number.isInteger(durationMinutes) || durationMinutes < 1) {
+      setError('Please select a valid individual attempt duration.');
+      return;
+    }
+
     setSubmitting(true);
+
     try {
       const payload = {
         ...formData,
-        targetYear: formData.targetYear === 'ALL' ? null : Number(formData.targetYear),
+        durationMinutes,
+        targetYear:
+          formData.targetYear === 'ALL'
+            ? null
+            : Number(formData.targetYear),
         passingPercentage: Number(formData.passingPercentage) || 50,
       };
 
@@ -140,10 +169,15 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
       } else {
         await adminService.createContest(payload);
       }
+
       if (onSuccess) onSuccess();
       onClose();
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Failed to save contest.');
+      setError(
+        err.response?.data?.message ||
+        err.message ||
+        'Failed to save contest.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -152,7 +186,9 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle sx={{ fontWeight: 800, color: '#0F172A' }}>
-        {contest ? 'Edit Assessment / Contest' : 'Schedule New Contest or Batch Test'}
+        {contest
+          ? 'Edit Assessment / Contest'
+          : 'Schedule New Contest or Batch Test'}
       </DialogTitle>
 
       <form onSubmit={handleSubmit}>
@@ -170,7 +206,9 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
               required
               placeholder="e.g. Mock Placement Drive - Coding Round 1"
               value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+              onChange={(e) =>
+                setFormData({ ...formData, title: e.target.value })
+              }
             />
 
             <TextField
@@ -180,7 +218,9 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
               label="Guidelines & Instructions"
               placeholder="Provide rules, scoring details, and instructions for students..."
               value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              onChange={(e) =>
+                setFormData({ ...formData, description: e.target.value })
+              }
             />
 
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
@@ -191,8 +231,11 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
                 InputLabelProps={{ shrink: true }}
                 required
                 value={formData.startTime}
-                onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, startTime: e.target.value })
+                }
               />
+
               <TextField
                 fullWidth
                 type="datetime-local"
@@ -200,9 +243,32 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
                 InputLabelProps={{ shrink: true }}
                 required
                 value={formData.endTime}
-                onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, endTime: e.target.value })
+                }
               />
             </Stack>
+
+            {/* Individual Attempt Duration */}
+            <TextField
+              select
+              fullWidth
+              required
+              label="Individual Attempt Duration"
+              value={formData.durationMinutes}
+              onChange={(e) =>
+                setFormData({
+                  ...formData,
+                  durationMinutes: Number(e.target.value),
+                })
+              }
+              helperText="The timer starts separately for each student when they first enter the contest arena."
+            >
+              <MenuItem value={30}>30 Minutes</MenuItem>
+              <MenuItem value={60}>1 Hour</MenuItem>
+              <MenuItem value={120}>2 Hours</MenuItem>
+              <MenuItem value={180}>3 Hours</MenuItem>
+            </TextField>
 
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField
@@ -210,9 +276,17 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
                 fullWidth
                 label="Target Branch"
                 value={formData.targetBranch}
-                onChange={(e) => setFormData({ ...formData, targetBranch: e.target.value })}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    targetBranch: e.target.value,
+                  })
+                }
               >
-                <MenuItem value="ALL">All Branches (Open Platform)</MenuItem>
+                <MenuItem value="ALL">
+                  All Branches (Open Platform)
+                </MenuItem>
+
                 {COLLEGE_BRANCHES.map((b) => (
                   <MenuItem key={b} value={b}>
                     {b}
@@ -225,7 +299,12 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
                 fullWidth
                 label="Target Academic Year"
                 value={formData.targetYear}
-                onChange={(e) => setFormData({ ...formData, targetYear: e.target.value })}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    targetYear: e.target.value,
+                  })
+                }
               >
                 <MenuItem value="ALL">All Academic Years</MenuItem>
                 <MenuItem value={1}>1st Year (FE)</MenuItem>
@@ -237,15 +316,33 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
 
             {/* Allowed Languages customization */}
             <Box>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0F172A', mb: 0.75 }}>
+              <Typography
+                variant="subtitle2"
+                sx={{
+                  fontWeight: 700,
+                  color: '#0F172A',
+                  mb: 0.75,
+                }}
+              >
                 Allowed Programming Languages{' '}
-                <Typography component="span" variant="caption" sx={{ color: 'text.secondary', fontWeight: 400 }}>
-                  ({formData.allowedLanguages.length === 0 ? 'All Languages Allowed' : `${formData.allowedLanguages.length} selected`})
+                <Typography
+                  component="span"
+                  variant="caption"
+                  sx={{ color: 'text.secondary', fontWeight: 400 }}
+                >
+                  (
+                  {formData.allowedLanguages.length === 0
+                    ? 'All Languages Allowed'
+                    : `${formData.allowedLanguages.length} selected`}
+                  )
                 </Typography>
               </Typography>
+
               <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ gap: 1 }}>
                 {ALL_LANGUAGES.map((lang) => {
-                  const isSelected = formData.allowedLanguages.includes(lang.key);
+                  const isSelected =
+                    formData.allowedLanguages.includes(lang.key);
+
                   return (
                     <Chip
                       key={lang.key}
@@ -266,12 +363,21 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
               </Stack>
             </Box>
 
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="center">
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={2}
+              alignItems="center"
+            >
               <TextField
                 type="number"
                 label="Passing Percentage (%)"
                 value={formData.passingPercentage}
-                onChange={(e) => setFormData({ ...formData, passingPercentage: e.target.value })}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    passingPercentage: e.target.value,
+                  })
+                }
                 inputProps={{ min: 0, max: 100 }}
                 sx={{ width: { xs: '100%', sm: 220 } }}
               />
@@ -280,7 +386,12 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
                 control={
                   <Switch
                     checked={formData.negativeMarking}
-                    onChange={(e) => setFormData({ ...formData, negativeMarking: e.target.checked })}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        negativeMarking: e.target.checked,
+                      })
+                    }
                     color="primary"
                   />
                 }
@@ -290,12 +401,26 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
             </Stack>
 
             <Box>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#0F172A', mb: 1 }}>
+              <Typography
+                variant="subtitle2"
+                sx={{
+                  fontWeight: 700,
+                  color: '#0F172A',
+                  mb: 1,
+                }}
+              >
                 Select Problems from Code Bank ({formData.problemIds.length} selected)
               </Typography>
 
               {loadingProblems ? (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 2 }}>
+                <Box
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1.5,
+                    py: 2,
+                  }}
+                >
                   <CircularProgress size={20} />
                   <Typography variant="body2" color="text.secondary">
                     Loading problem bank...
@@ -321,6 +446,7 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
                 >
                   {availableProblems.map((p) => {
                     const isSelected = formData.problemIds.includes(p.id);
+
                     return (
                       <Chip
                         key={p.id}
@@ -347,6 +473,7 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
           <Button onClick={onClose} sx={{ color: 'text.secondary' }}>
             Cancel
           </Button>
+
           <Button
             type="submit"
             variant="contained"
@@ -360,7 +487,13 @@ const ContestDialog = ({ open, contest = null, onClose, onSuccess }) => {
               px: 3,
             }}
           >
-            {submitting ? <CircularProgress size={20} color="inherit" /> : contest ? 'Save Changes' : 'Create Contest'}
+            {submitting ? (
+              <CircularProgress size={20} color="inherit" />
+            ) : contest ? (
+              'Save Changes'
+            ) : (
+              'Create Contest'
+            )}
           </Button>
         </DialogActions>
       </form>

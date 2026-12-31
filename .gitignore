@@ -2,6 +2,7 @@ node_modules/
 .env
 .env.local
 .env.*.local
+.env.*
 *.env
 atlas-credentials.env
 dist/
@@ -14,3 +15,5 @@ dist/
 !*.env.example
 !**/.env.example
 
+
+backend/env

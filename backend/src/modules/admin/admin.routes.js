@@ -35,6 +35,8 @@ router.delete('/problems/:id', controller.deleteProblem);
 router.get('/problems/:id/testcases', controller.getTestCases);
 router.post('/problems/:id/testcases', validateBody(v.adminTestCaseSchema), controller.addTestCase);
 router.delete('/problems/:id/testcases/:tcId', controller.deleteTestCase);
+// The Manage Test Cases screen calls DELETE /problems/testcases/:tcId (no problem id), so support that path too
+router.delete('/problems/testcases/:tcId', controller.deleteTestCase);
 
 // --- Contests & Assessments ---
 router.get('/contests', controller.listContests);

@@ -37,4 +37,26 @@ const compileSchema = z.object({
   customInput: z.string().optional().nullable(),
 });
 
-module.exports = { createProblemSchema, runSchema, submitSchema, compileSchema };
+const compileStreamSchema = z.object({
+  language: z.string().min(1),
+  code: z.string(),
+});
+
+const compileInputSchema = z.object({
+  sessionId: z.string().min(1),
+  input: z.string(),
+});
+
+const compileSessionSchema = z.object({
+  sessionId: z.string().min(1),
+});
+
+module.exports = {
+  createProblemSchema,
+  runSchema,
+  submitSchema,
+  compileSchema,
+  compileStreamSchema,
+  compileInputSchema,
+  compileSessionSchema,
+};

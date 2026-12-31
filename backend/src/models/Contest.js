@@ -6,6 +6,15 @@ const contestSchema = new mongoose.Schema(
     description: { type: String, default: '' },
     startTime: { type: Date, required: true },
     endTime: { type: Date, required: true },
+
+    // Individual attempt duration configured by the admin.
+    durationMinutes: {
+      type: Number,
+      default: 60,
+      min: 1,
+      required: true,
+    },
+
     negativeMarking: { type: Boolean, default: false },
     createdById: { type: String, required: true },
     problemIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Problem' }],
@@ -14,14 +23,18 @@ const contestSchema = new mongoose.Schema(
     targetYear: { type: Number, default: null },
     passingPercentage: { type: Number, default: 50 },
   },
-  { timestamps: { createdAt: 'createdAt', updatedAt: 'updatedAt' }, collection: 'contests' }
+  {
+    timestamps: { createdAt: 'createdAt', updatedAt: 'updatedAt' },
+    collection: 'contests',
+  }
 );
 
-// Mirrors Contest.java's @Transient getStatus().
 contestSchema.methods.getStatus = function getStatus() {
   const now = Date.now();
+
   if (now < this.startTime.getTime()) return 'UPCOMING';
   if (now > this.endTime.getTime()) return 'ENDED';
+
   return 'LIVE';
 };
 
@@ -30,8 +43,10 @@ contestSchema.set('toJSON', {
   transform: (doc, ret) => {
     ret.id = ret._id.toString();
     ret.status = doc.getStatus();
+
     delete ret._id;
     delete ret.__v;
+
     return ret;
   },
 });

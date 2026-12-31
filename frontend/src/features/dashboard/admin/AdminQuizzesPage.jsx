@@ -26,6 +26,7 @@ import {
   RadioGroup,
   FormControlLabel,
   Divider,
+  MenuItem,
 } from '@mui/material';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import QuizRoundedIcon from '@mui/icons-material/QuizRounded';
@@ -37,12 +38,14 @@ import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded';
 import quizService from '@/services/quizService';
 import QuizLeaderboardModal from '@/components/common/QuizLeaderboardModal';
 import QuizDialog from './components/QuizDialog';
+import { COLLEGE_BRANCHES } from './adminConstants';
 
 const AdminQuizzesPage = () => {
   const [quizzes, setQuizzes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusTab, setStatusTab] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [selectedBranch, setSelectedBranch] = useState(''); // '' = All Branches
 
   // Leaderboard Modal
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
@@ -96,8 +99,10 @@ const AdminQuizzesPage = () => {
 
   const filteredQuizzes = quizzes.filter((q) => {
     const matchesSearch = q.title?.toLowerCase().includes(search.toLowerCase().trim());
-    if (statusTab === 'ALL') return matchesSearch;
-    return matchesSearch && q.status === statusTab;
+    // Branch filter: '' shows everything, otherwise show only tests made for that branch
+    const matchesBranch = !selectedBranch || q.targetBranch === selectedBranch;
+    if (statusTab === 'ALL') return matchesSearch && matchesBranch;
+    return matchesSearch && matchesBranch && q.status === statusTab;
   });
 
   return (
@@ -152,20 +157,39 @@ const AdminQuizzesPage = () => {
             <Tab value="ENDED" label="Concluded" sx={{ textTransform: 'none', fontWeight: 600 }} />
           </Tabs>
 
-          <TextField
-            size="small"
-            sx={{ width: { xs: '100%', md: 320 } }}
-            placeholder="Search test by title..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchRoundedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
-                </InputAdornment>
-              ),
-            }}
-          />
+          {/* Right corner: branch dropdown + search box */}
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ width: { xs: '100%', md: 'auto' } }}>
+            <TextField
+              select
+              size="small"
+              sx={{ minWidth: { xs: '100%', sm: 240 } }}
+              label="Filter Branch"
+              value={selectedBranch}
+              onChange={(e) => setSelectedBranch(e.target.value)}
+            >
+              <MenuItem value="">All Branches</MenuItem>
+              {COLLEGE_BRANCHES.map((b) => (
+                <MenuItem key={b} value={b}>
+                  {b}
+                </MenuItem>
+              ))}
+            </TextField>
+
+            <TextField
+              size="small"
+              sx={{ width: { xs: '100%', md: 280 } }}
+              placeholder="Search test by title..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchRoundedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+                  </InputAdornment>
+                ),
+              }}
+            />
+          </Stack>
         </Stack>
       </Paper>
 
@@ -175,8 +199,6 @@ const AdminQuizzesPage = () => {
           <TableHead>
             <TableRow sx={{ bgcolor: '#F8FAFC' }}>
               <TableCell sx={{ fontWeight: 700 }}>Test Title</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Duration</TableCell>
-              <TableCell sx={{ fontWeight: 700 }}>Total Marks</TableCell>
               <TableCell sx={{ fontWeight: 700 }}>Question Mix</TableCell>
               <TableCell sx={{ fontWeight: 700 }}>Allowed Languages</TableCell>
               <TableCell sx={{ fontWeight: 700 }}>Target Group</TableCell>

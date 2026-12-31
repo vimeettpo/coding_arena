@@ -33,6 +33,7 @@ const DIFFICULTY_STYLES = {
 const ProblemsListPage = () => {
   const [problems, setProblems] = useState(PROBLEMS);
   const [loading, setLoading] = useState(true);
+  const [error] = useState(null);
   const [query, setQuery] = useState('');
   const [difficulty, setDifficulty] = useState('ALL');
 

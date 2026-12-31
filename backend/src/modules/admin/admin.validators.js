@@ -1,3 +1,4 @@
+
 const { z } = require('zod');
 const { COLLEGE_BRANCHES } = require('./admin.constants');
 
@@ -83,6 +84,10 @@ const adminContestSchema = z.object({
   description: z.string().optional().default(''),
   startTime: z.coerce.date(),
   endTime: z.coerce.date(),
+
+  // Individual attempt duration in minutes.
+  durationMinutes: z.coerce.number().int().min(1).default(60),
+
   negativeMarking: z.boolean().optional().default(false),
   problemIds: z.array(z.string()).min(1),
   allowedLanguages: z.array(z.string()).optional().default([]),
@@ -102,3 +107,4 @@ module.exports = {
   adminTestCaseSchema,
   adminContestSchema,
 };
+
